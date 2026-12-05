@@ -1,4 +1,4 @@
-__version__ = "3.3.1"
+__version__ = "3.4.0"
 
 import time
 import threading
@@ -322,6 +322,16 @@ TREE = [
     "GGG*GG*GG",
     "....T....",
 ]
+# "HO HO HO!" from the second spreadsheet layout. Wider than the grid, so it
+# only reads when it scrolls.
+HOHOHO = [
+    "R.R.RRR..R.R.RRR..R.R.RRR.R",
+    "R.R.R.R..R.R.R.R..R.R.R.R.R",
+    "RRR.R.R..RRR.R.R..RRR.R.R.R",
+    "R.R.R.R..R.R.R.R..R.R.R.R..",
+    "R.R.RRR..R.R.RRR..R.R.RRR.R",
+    "...........................",
+]
 TREE_PALETTE = {
     '.': (0, 0, 20),        # Dark blue night sky
     'R': (255, 0, 0),
@@ -357,7 +367,7 @@ def _snow_step():
             flake[1] = random.randrange(GRID_WIDTH)
 
 
-def _draw_grid(image, offset, snow):
+def _draw_grid(image, offset, snow, palette=TREE_PALETTE):
     num = len(_pixels)
     image_width = len(image[0])
     for row in range(GRID_HEIGHT):
@@ -371,7 +381,7 @@ def _draw_grid(image, offset, snow):
             elif ch == '.' and snow and [row, col] in _snow_flakes:
                 rgb = TREE_SNOW
             else:
-                rgb = TREE_PALETTE[ch]
+                rgb = palette[ch]
             _pixels[led] = _rgb(rgb)
     if not _pixels.auto_write:
         _pixels.show()
@@ -391,6 +401,20 @@ def pattern_tree(snow=False):
         if _attract_stop.wait(TREE_SCROLL_FRAME):
             return
 
+def pattern_hohoho(color=None):
+    """Scroll "HO HO HO!" in from the right and out to the left.
+
+    color, from the sequence entry, replaces the default red letters.
+    """
+    palette = dict(TREE_PALETTE)
+    if color:
+        palette['R'] = tuple(color[:3])
+    padded = ['.' * GRID_WIDTH + line for line in HOHOHO]
+    for offset in range(len(padded[0])):
+        _draw_grid(padded, offset, False, palette)
+        if _attract_stop.wait(TREE_SCROLL_FRAME):
+            return
+
 # --- Attract orchestration using sequence entries ---
 def _attract_loop(sequence, step_delay, default_duration=DEFAULT_ATTRACT_DEFAULT_DURATION):
     LOGGER.debug("neopixel: attract loop starting sequence=%s", sequence)
@@ -407,6 +431,7 @@ def _attract_loop(sequence, step_delay, default_duration=DEFAULT_ATTRACT_DEFAULT
         "ocean": lambda c: pattern_ocean(step_delay),
         "tree": lambda c: pattern_tree(snow=False),
         "tree_snow": lambda c: pattern_tree(snow=True),
+        "hohoho": lambda c: pattern_hohoho(c),
     }
 
     idx = 0
@@ -567,7 +592,7 @@ def pibooth_configure(cfg):
     cfg.add_option("NEOPIXEL", "bit0", DEFAULT_BIT0, "Bit0 timing value for SPI")
     cfg.add_option("NEOPIXEL", "pixel_order", "RGBW", "Pixel order name from neopixel_spi (RGB, GRB, RGBW, ...)")
     cfg.add_option("NEOPIXEL", "auto_write", DEFAULT_AUTO_WRITE, "Auto write on set (True/False)")
-    cfg.add_option("NEOPIXEL", "attract_sequence", DEFAULT_ATTRACT_SEQUENCE, "Sequence: pattern|R,G,B[,W]|seconds;pattern2|...;... (tree and tree_snow need pixels = 50)")
+    cfg.add_option("NEOPIXEL", "attract_sequence", DEFAULT_ATTRACT_SEQUENCE, "Sequence: pattern|R,G,B[,W]|seconds;pattern2|...;... (tree, tree_snow and hohoho need pixels = 50)")
     cfg.add_option("NEOPIXEL", "attract_speed", DEFAULT_ATTRACT_SPEED, "Base attract pattern step delay (seconds)")
     cfg.add_option("NEOPIXEL", "attract_default_duration", DEFAULT_ATTRACT_DEFAULT_DURATION, "Default duration (s) for sequence entries that omit a duration")
     cfg.add_option("NEOPIXEL", "preview_delay", DEFAULT_PREVIEW_DELAY, "How long the preview state lasts (seconds)")

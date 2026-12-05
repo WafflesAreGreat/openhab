@@ -3,7 +3,7 @@
 # then scrolls it sideways. Uses the same SPI wiring and settings as the
 # pibooth neopixel plugin.
 #
-# Run with: python3 tree_scroll.py [-c] [-s]
+# Run with: python3 tree_scroll.py [-c] [-s] [--ho]
 # Stop pibooth first: only one program can drive the LEDs at a time.
 
 import time
@@ -66,6 +66,16 @@ TREE = [
     ".G*GGG*G.",
     "GGG*GG*GG",
     "....T....",
+]
+
+# "HO HO HO!" from the second spreadsheet layout.
+HOHOHO = [
+    "R.R.RRR..R.R.RRR..R.R.RRR.R",
+    "R.R.R.R..R.R.R.R..R.R.R.R.R",
+    "RRR.R.R..RRR.R.R..RRR.R.R.R",
+    "R.R.R.R..R.R.R.R..R.R.R.R..",
+    "R.R.RRR..R.R.RRR..R.R.RRR.R",
+    "...........................",
 ]
 
 
@@ -153,6 +163,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('-c', '--clear', action='store_true', help='clear the display on exit')
     parser.add_argument('-s', '--snow', action='store_true', help='add falling snow to the background')
+    parser.add_argument('--ho', action='store_true', help='scroll "HO HO HO!" instead of the tree')
     args = parser.parse_args()
 
     pixels = make_pixels()
@@ -160,6 +171,8 @@ if __name__ == '__main__':
 
     print('Press Ctrl-C to quit.')
     try:
+        while args.ho:
+            scroll(pixels, ['.' * WIDTH + line for line in HOHOHO], gap=0, snow=snow)
         while True:
             hold(pixels, TREE, snow=snow)       # Show the tree standing still...
             scroll(pixels, TREE, snow=snow)     # ...then scroll it off and back on.
