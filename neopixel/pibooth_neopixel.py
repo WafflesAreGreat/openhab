@@ -1,4 +1,4 @@
-__version__ = "3.4.0"
+__version__ = "3.4.1"
 
 import time
 import threading
@@ -659,7 +659,8 @@ def pibooth_startup(cfg, app):
         spi = board.SPI()
         _pixels = neopixel_spi.NeoPixel_SPI(spi, px, bpp=bpp, brightness=brightness,
                                            auto_write=auto_write, pixel_order=pixel_order, bit0=bit0)
-        if bpp == 3:
+        # pixel_order decides the real bytes per pixel, whatever bpp says.
+        if _pixels.bpp == 3:
             _pixels = _RGBPixels(_pixels)
         app.pixels = _pixels
 
