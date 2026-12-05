@@ -1,4 +1,4 @@
-__version__ = "3.3.0"
+__version__ = "3.3.1"
 
 import time
 import threading
@@ -42,6 +42,38 @@ _pixels = None
 _attract_thread = None
 _attract_stop = threading.Event()
 _attract_lock = threading.RLock()
+
+class _RGBPixels:
+    """Wraps a 3-byte (RGB/GRB) strip so (r, g, b, w) colors still work.
+
+    The Adafruit library turns 4-value colors into black on a 3-byte strip,
+    so the white value is mixed into r, g and b instead.
+    """
+
+    def __init__(self, pixels):
+        self._pixels = pixels
+
+    @staticmethod
+    def _fit(color):
+        if isinstance(color, tuple) and len(color) == 4:
+            w = color[3]
+            return tuple(min(255, c + w) for c in color[:3])
+        return color
+
+    def __len__(self):
+        return len(self._pixels)
+
+    def __getitem__(self, index):
+        return self._pixels[index]
+
+    def __setitem__(self, index, color):
+        self._pixels[index] = self._fit(color)
+
+    def fill(self, color):
+        self._pixels.fill(self._fit(color))
+
+    def __getattr__(self, name):
+        return getattr(self._pixels, name)
 
 # --- Parsing helpers for combined sequence field ---
 def _parse_color_field(s):
@@ -602,6 +634,8 @@ def pibooth_startup(cfg, app):
         spi = board.SPI()
         _pixels = neopixel_spi.NeoPixel_SPI(spi, px, bpp=bpp, brightness=brightness,
                                            auto_write=auto_write, pixel_order=pixel_order, bit0=bit0)
+        if bpp == 3:
+            _pixels = _RGBPixels(_pixels)
         app.pixels = _pixels
 
         seq = _parse_attract_sequence(attract_sequence_raw)

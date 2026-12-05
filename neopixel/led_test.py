@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Checks the strip settings and the LED numbering.
 #
-#   python3 led_test.py                      # try RGBW, 4 bytes per LED
-#   python3 led_test.py --bpp 3 --order GRB  # try GRB, 3 bytes per LED
+#   python3 led_test.py                       # RGB, 3 bytes per LED (this grid)
+#   python3 led_test.py --bpp 4 --order RGBW  # RGBW, 4 bytes per LED
 #
 # Step 1 turns every LED red. If you see a mix of colors, the bpp/order
 # settings are wrong for this strip: try another combination.
@@ -17,8 +17,8 @@ import neopixel_spi
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--count', type=int, default=50)
-parser.add_argument('--bpp', type=int, default=4, choices=[3, 4])
-parser.add_argument('--order', default='RGBW', help='RGB, GRB, RGBW, GRBW, ...')
+parser.add_argument('--bpp', type=int, default=3, choices=[3, 4])
+parser.add_argument('--order', default='RGB', help='RGB, GRB, RGBW, GRBW, ...')
 parser.add_argument('--brightness', type=float, default=0.2)
 args = parser.parse_args()
 

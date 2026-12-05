@@ -16,8 +16,8 @@ import neopixel_spi
 # LED strip configuration (same as the pibooth plugin):
 LED_COUNT = 50
 LED_BRIGHTNESS = 0.2       # 0.0 to 1.0
-LED_BPP = 4                # 4 for RGBW strips, 3 for RGB
-LED_ORDER = neopixel_spi.RGBW
+LED_BPP = 3                # 3 for RGB strips, 4 for RGBW
+LED_ORDER = neopixel_spi.RGB
 LED_BIT0 = 0b10000000
 
 # Physical layout of the grid: LAYOUT[row][col] is the LED number at that spot,
