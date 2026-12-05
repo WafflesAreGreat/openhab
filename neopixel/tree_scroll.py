@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
 # Draws a Christmas tree with twinkling lights on a 50-pixel NeoPixel grid,
-# then scrolls it sideways.
+# then scrolls it sideways. Uses the same SPI wiring and settings as the
+# pibooth neopixel plugin.
 #
-# Run with: sudo python3 tree_scroll.py [-c] [-s]
+# Run with: python3 tree_scroll.py [-c] [-s]
+# Stop pibooth first: only one program can drive the LEDs at a time.
 
 import time
 import random
 import argparse
-from rpi_ws281x import PixelStrip, Color
 
-# LED strip configuration (same as strandtest):
-LED_COUNT = 50        # Pixels 0-49.
-LED_PIN = 18          # GPIO pin connected to the pixels (18 uses PWM!).
-LED_FREQ_HZ = 800000  # LED signal frequency in hertz (usually 800khz)
-LED_DMA = 10          # DMA channel to use for generating signal (try 10)
-LED_BRIGHTNESS = 128  # Set to 0 for darkest and 255 for brightest
-LED_INVERT = False    # True to invert the signal (when using NPN transistor level shift)
-LED_CHANNEL = 0       # set to '1' for GPIOs 13, 19, 41, 45 or 53
+import board
+import neopixel_spi
+
+# LED strip configuration (same as the pibooth plugin):
+LED_COUNT = 50
+LED_BRIGHTNESS = 0.2       # 0.0 to 1.0
+LED_BPP = 4                # 4 for RGBW strips, 3 for RGB
+LED_ORDER = neopixel_spi.RGBW
+LED_BIT0 = 0b10000000
 
 # Physical layout of the grid: LAYOUT[row][col] is the LED number at that spot,
 # or None where there is no LED. Row 0 is the top. The strip snakes back and
@@ -33,27 +35,27 @@ WIDTH = len(LAYOUT[0])
 HEIGHT = len(LAYOUT)
 
 # Background color, used for every '.' in a picture. Dark blue night sky.
-BACKGROUND = Color(0, 0, 20)
-SNOW = Color(60, 60, 60)
+BACKGROUND = (0, 0, 20)
+SNOW = (60, 60, 60)
 
 # One character per pixel. '.' is the background and '*' is a twinkling light.
 PALETTE = {
     '.': BACKGROUND,
-    'R': Color(255, 0, 0),
-    'G': Color(0, 150, 0),
-    'B': Color(0, 0, 255),
-    'Y': Color(255, 180, 0),
-    'T': Color(100, 40, 0),     # Brown trunk
-    'W': Color(255, 255, 255),
+    'R': (255, 0, 0),
+    'G': (0, 150, 0),
+    'B': (0, 0, 255),
+    'Y': (255, 180, 0),
+    'T': (100, 40, 0),     # Brown trunk
+    'W': (255, 255, 255),
 }
 
 # Colors a '*' light picks from at random on every frame.
 LIGHT_COLORS = [
-    Color(255, 0, 0),
-    Color(0, 0, 255),
-    Color(255, 180, 0),
-    Color(255, 0, 180),
-    Color(255, 255, 255),
+    (255, 0, 0),
+    (0, 0, 255),
+    (255, 180, 0),
+    (255, 0, 180),
+    (255, 255, 255),
 ]
 
 # The picture, drawn the same way it looks in the spreadsheet.
@@ -85,7 +87,12 @@ class Snowfall:
         return [row, col] in self.flakes
 
 
-def draw(strip, image, offset=0, snow=None):
+def rgb(color):
+    """Pad an (r, g, b) color with white=0 for RGBW strips."""
+    return color + (0,) if LED_BPP == 4 else color
+
+
+def draw(pixels, image, offset=0, snow=None):
     """Show the WIDTH-wide window of image starting at column offset.
 
     The image wraps around, so any offset works and the picture can be wider
@@ -104,29 +111,20 @@ def draw(strip, image, offset=0, snow=None):
                 color = SNOW
             else:
                 color = PALETTE[ch]
-            strip.setPixelColor(led, color)
-    strip.show()
+            pixels[led] = rgb(color)
+    pixels.show()
 
 
-def pause(wait_ms, stop=None):
-    """Sleep for wait_ms. Returns True early if stop (a threading.Event) is set."""
-    if stop is None:
-        time.sleep(wait_ms / 1000.0)
-        return False
-    return stop.wait(wait_ms / 1000.0)
-
-
-def hold(strip, image, seconds=3, wait_ms=400, snow=None, stop=None):
+def hold(pixels, image, seconds=3, wait_ms=400, snow=None):
     """Show image standing still, letting the lights twinkle and snow fall."""
     for _ in range(int(seconds * 1000 / wait_ms)):
-        draw(strip, image, snow=snow)
+        draw(pixels, image, snow=snow)
         if snow:
             snow.step()
-        if pause(wait_ms, stop):
-            return
+        time.sleep(wait_ms / 1000.0)
 
 
-def scroll(strip, image, wait_ms=150, gap=3, loops=1, snow=None, stop=None):
+def scroll(pixels, image, wait_ms=150, gap=3, loops=1, snow=None):
     """Scroll image right-to-left across the grid.
 
     gap adds blank columns after the image so it fully leaves the grid
@@ -135,30 +133,20 @@ def scroll(strip, image, wait_ms=150, gap=3, loops=1, snow=None, stop=None):
     padded = [line + '.' * gap for line in image]
     for _ in range(loops):
         for offset in range(len(padded[0])):
-            draw(strip, padded, offset, snow)
+            draw(pixels, padded, offset, snow)
             if snow:
                 snow.step()
-            if pause(wait_ms, stop):
-                return
+            time.sleep(wait_ms / 1000.0)
 
 
-def run_tree(strip, snow=None, stop=None):
-    """Show the tree, then scroll it, over and over until stop is set."""
-    while stop is None or not stop.is_set():
-        hold(strip, TREE, snow=snow, stop=stop)
-        scroll(strip, TREE, snow=snow, stop=stop)
+def make_pixels():
+    return neopixel_spi.NeoPixel_SPI(board.SPI(), LED_COUNT, bpp=LED_BPP, brightness=LED_BRIGHTNESS,
+                                     auto_write=False, pixel_order=LED_ORDER, bit0=LED_BIT0)
 
 
-def make_strip(brightness=LED_BRIGHTNESS):
-    strip = PixelStrip(LED_COUNT, LED_PIN, LED_FREQ_HZ, LED_DMA, LED_INVERT, brightness, LED_CHANNEL)
-    strip.begin()
-    return strip
-
-
-def clear(strip):
-    for i in range(strip.numPixels()):
-        strip.setPixelColor(i, 0)
-    strip.show()
+def clear(pixels):
+    pixels.fill(rgb((0, 0, 0)))
+    pixels.show()
 
 
 if __name__ == '__main__':
@@ -167,12 +155,14 @@ if __name__ == '__main__':
     parser.add_argument('-s', '--snow', action='store_true', help='add falling snow to the background')
     args = parser.parse_args()
 
-    strip = make_strip()
+    pixels = make_pixels()
     snow = Snowfall() if args.snow else None
 
     print('Press Ctrl-C to quit.')
     try:
-        run_tree(strip, snow)
+        while True:
+            hold(pixels, TREE, snow=snow)       # Show the tree standing still...
+            scroll(pixels, TREE, snow=snow)     # ...then scroll it off and back on.
     except KeyboardInterrupt:
         if args.clear:
-            clear(strip)
+            clear(pixels)
