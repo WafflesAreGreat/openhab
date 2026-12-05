@@ -108,16 +108,25 @@ def draw(strip, image, offset=0, snow=None):
     strip.show()
 
 
-def hold(strip, image, seconds=3, wait_ms=400, snow=None):
+def pause(wait_ms, stop=None):
+    """Sleep for wait_ms. Returns True early if stop (a threading.Event) is set."""
+    if stop is None:
+        time.sleep(wait_ms / 1000.0)
+        return False
+    return stop.wait(wait_ms / 1000.0)
+
+
+def hold(strip, image, seconds=3, wait_ms=400, snow=None, stop=None):
     """Show image standing still, letting the lights twinkle and snow fall."""
     for _ in range(int(seconds * 1000 / wait_ms)):
         draw(strip, image, snow=snow)
         if snow:
             snow.step()
-        time.sleep(wait_ms / 1000.0)
+        if pause(wait_ms, stop):
+            return
 
 
-def scroll(strip, image, wait_ms=150, gap=3, loops=1, snow=None):
+def scroll(strip, image, wait_ms=150, gap=3, loops=1, snow=None, stop=None):
     """Scroll image right-to-left across the grid.
 
     gap adds blank columns after the image so it fully leaves the grid
@@ -129,7 +138,21 @@ def scroll(strip, image, wait_ms=150, gap=3, loops=1, snow=None):
             draw(strip, padded, offset, snow)
             if snow:
                 snow.step()
-            time.sleep(wait_ms / 1000.0)
+            if pause(wait_ms, stop):
+                return
+
+
+def run_tree(strip, snow=None, stop=None):
+    """Show the tree, then scroll it, over and over until stop is set."""
+    while stop is None or not stop.is_set():
+        hold(strip, TREE, snow=snow, stop=stop)
+        scroll(strip, TREE, snow=snow, stop=stop)
+
+
+def make_strip(brightness=LED_BRIGHTNESS):
+    strip = PixelStrip(LED_COUNT, LED_PIN, LED_FREQ_HZ, LED_DMA, LED_INVERT, brightness, LED_CHANNEL)
+    strip.begin()
+    return strip
 
 
 def clear(strip):
@@ -144,15 +167,12 @@ if __name__ == '__main__':
     parser.add_argument('-s', '--snow', action='store_true', help='add falling snow to the background')
     args = parser.parse_args()
 
-    strip = PixelStrip(LED_COUNT, LED_PIN, LED_FREQ_HZ, LED_DMA, LED_INVERT, LED_BRIGHTNESS, LED_CHANNEL)
-    strip.begin()
+    strip = make_strip()
     snow = Snowfall() if args.snow else None
 
     print('Press Ctrl-C to quit.')
     try:
-        while True:
-            hold(strip, TREE, snow=snow)       # Show the tree standing still...
-            scroll(strip, TREE, snow=snow)     # ...then scroll it off and back on.
+        run_tree(strip, snow)
     except KeyboardInterrupt:
         if args.clear:
             clear(strip)
